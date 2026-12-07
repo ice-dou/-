@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Click</title>
+
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  background: #0d0d0d;
+  color: #f2f2f2;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+               "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* 数字 */
+.count {
+  font-size: clamp(72px, 20vw, 220px);
+  font-weight: 200;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  will-change: transform;
+}
+
+.count.pop {
+  animation: pop 0.22s ease-out;
+}
+
+@keyframes pop {
+  0%   { transform: scale(1); }
+  45%  { transform: scale(1.09); }
+  100% { transform: scale(1); }
+}
+
+/* 涟漪 */
+.ripple {
+  position: fixed;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.5);
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0);
+  will-change: transform, opacity;
+  animation: ripple 0.9s cubic-bezier(0.2,0.65,0.2,1) forwards;
+}
+
+@keyframes ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+/* 粒子 */
+.dot {
+  position: fixed;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: dot 0.7s cubic-bezier(0.15,0.7,0.3,1) forwards;
+}
+
+@keyframes dot {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform:
+      translate(calc(-50% + var(--tx)),
+                calc(-50% + var(--ty))) scale(0);
+  }
+}
+
+/* 里程碑 */
+.milestone {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, 10px);
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: #777;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.milestone.show {
+  animation: milestone 1.8s ease forwards;
+}
+
+@keyframes milestone {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  20%, 70% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+/* 重置按钮 */
+.reset {
+  position: fixed;
+  top: calc(24px + env(safe-area-inset-top, 0px));
+  right: calc(24px + env(safe-area-inset-right, 0px));
+  background: none;
+  border: 1px solid #262626;
+  color: #6b6b6b;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  padding: 9px 16px;
+  border-radius: 100px;
+  cursor: pointer;
+  transition: border-color 0.25s ease, color 0.25s ease, transform 0.15s ease;
+  font-family: inherit;
+  touch-action: manipulation;
+}
+
+.reset:active {
+  border-color: #555;
+  color: #f2f2f2;
+  transform: scale(0.95);
+}
+
+/* 减少动态效果 */
+@media (prefers-reduced-motion: reduce) {
+  .count.pop {
+    animation: none;
+  }
+
+  .ripple, .dot, .milestone {
+    animation-duration: 0.01ms;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="count" id="count">0</div>
+<div class="milestone" id="milestone"></div>
+<button class="reset" id="reset">Reset</button>
+
+<script>
+const countEl = document.getElementById('count');
+const resetBtn = document.getElementById('reset');
+const milestoneEl = document.getElementById('milestone');
+
+const STORAGE_KEY = 'click_counter_value';
+
+let count = 0;
+
+/* 读取本地记录 */
+try {
+  const saved = Number(localStorage.getItem(STORAGE_KEY));
+  if (Number.isSafeInteger(saved) && saved >= 0) {
+    count = saved;
+  }
+} catch (e) {}
+
+countEl.textContent = count;
+
+function saveCount() {
+  try {
+    localStorage.setItem(STORAGE_KEY, String(count));
+  } catch (e) {}
+}
+
+/* 震动反馈（iOS 静默失败，安卓生效） */
+function buzz(pattern) {
+  if (navigator.vibrate) {
+    try { navigator.vibrate(pattern); } catch (e) {}
+  }
+}
+
+/* 数字动画 */
+function playPop() {
+  countEl.classList.remove('pop');
+  void countEl.offsetWidth;
+  countEl.classList.add('pop');
+}
+
+/* 涟漪 */
+function createRipple(x, y) {
+  const size = Math.max(window.innerWidth, window.innerHeight) * 0.55;
+
+  const el = document.createElement('div');
+  el.className = 'ripple';
+
+  el.style.width = size + 'px';
+  el.style.height = size + 'px';
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+
+  document.body.appendChild(el);
+  el.addEventListener('animationend', () => el.remove());
+}
+
+/* 粒子 */
+function createDots(x, y) {
+  const total = 5;
+
+  for (let i = 0; i < total; i++) {
+    const el = document.createElement('div');
+    el.className = 'dot';
+
+    const angle = Math.PI * 2 * i / total + Math.random() * 0.6;
+    const dist = 26 + Math.random() * 30;
+
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.setProperty('--tx', Math.cos(angle) * dist + 'px');
+    el.style.setProperty('--ty', Math.sin(angle) * dist + 'px');
+
+    document.body.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+  }
+}
+
+/* 里程碑 */
+const MILESTONES = {
+  10: 'TEN',
+  50: 'FIFTY',
+  100: 'ONE HUNDRED',
+  500: 'FIVE HUNDRED',
+  1000: 'ONE THOUSAND',
+  5000: 'FIVE THOUSAND',
+  10000: 'TEN THOUSAND'
+};
+const MILESTONE_KEYS = Object.keys(MILESTONES).map(Number).sort((a, b) => a - b);
+
+/* 连点跳过某个数字时也能触发：命中 prev 到 next 之间跨过的第一个里程碑 */
+function crossedMilestone(prev, next) {
+  for (const m of MILESTONE_KEYS) {
+    if (prev < m && next >= m) return m;
+  }
+  return null;
+}
+
+function showMilestone(value) {
+  milestoneEl.textContent = MILESTONES[value];
+  milestoneEl.classList.remove('show');
+  void milestoneEl.offsetWidth;
+  milestoneEl.classList.add('show');
+}
+
+/* 主交互 */
+function handleClick(e) {
+  const prev = count;
+  count++;
+  countEl.textContent = count;
+
+  playPop();
+  createRipple(e.clientX, e.clientY);
+  createDots(e.clientX, e.clientY);
+  saveCount();
+
+  const hit = crossedMilestone(prev, count);
+  if (hit) {
+    showMilestone(hit);
+    buzz([10, 40, 16]);
+  } else {
+    buzz(7);
+  }
+}
+
+/* 只认第一根手指，防止多指同时按刷数 */
+document.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary) return;
+  if (resetBtn.contains(e.target)) return;
+  handleClick(e);
+}, { passive: true });
+
+/* 重置 */
+resetBtn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  e.preventDefault();
+
+  count = 0;
+  countEl.textContent = '0';
+  saveCount();
+  milestoneEl.classList.remove('show');
+
+  buzz(12);
+});
+</script>
+
+</body>
+</html>
